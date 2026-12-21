@@ -95,20 +95,52 @@ function closeSidebar() {
 
 // ─── Navigation ───
 
+// The current page lives in the URL hash (#search, #search?q=dune, #requests,
+// #settings, #users), so a refresh or a shared link opens the same page.
+const PAGES = ["search", "requests", "settings", "users"];
+
+function parseHash() {
+    const raw = location.hash.replace(/^#\/?/, "");
+    const [page, query = ""] = raw.split("?");
+    return { page: PAGES.includes(page) ? page : "search", q: new URLSearchParams(query).get("q") || "" };
+}
+
+function hashFor(page, q) {
+    return "#" + page + (page === "search" && q ? "?q=" + encodeURIComponent(q) : "");
+}
+
+function showPage(page) {
+    // Admin pages fall back to search for other users
+    if ((page === "settings" || page === "users") && !document.body.classList.contains("is-admin")) page = "search";
+    document.querySelectorAll(".sidebar-link").forEach((l) => l.classList.toggle("active", l.dataset.page === page));
+    document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
+    document.getElementById("page-" + page).classList.add("active");
+    if (page === "requests") loadRequests();
+    if (page === "settings") loadConfig();
+    if (page === "users") { loadUsers(); loadLDAP(); loadOIDC(); loadSearchSettings(); }
+    closeSidebar();
+}
+
+// Apply whatever the URL says (page load, back/forward, edited hash)
+function applyHash() {
+    const { page, q } = parseHash();
+    showPage(page);
+    if (page === "search") {
+        document.getElementById("search-input").value = q;
+        if (q) doSearch(); else loadDiscovery();
+    }
+}
+
 document.querySelectorAll(".sidebar-link").forEach((link) => {
     link.addEventListener("click", (e) => {
         e.preventDefault();
-        document.querySelectorAll(".sidebar-link").forEach((l) => l.classList.remove("active"));
-        link.classList.add("active");
-        document.querySelectorAll(".page").forEach((p) => p.classList.remove("active"));
-        const pageId = "page-" + link.dataset.page;
-        document.getElementById(pageId).classList.add("active");
-        if (link.dataset.page === "requests") loadRequests();
-        if (link.dataset.page === "settings") loadConfig();
-        if (link.dataset.page === "users") { loadUsers(); loadLDAP(); loadOIDC(); loadSearchSettings(); }
-        closeSidebar();
+        const hash = hashFor(link.dataset.page, "");
+        if (location.hash !== hash) history.pushState(null, "", hash);
+        showPage(link.dataset.page);
     });
 });
+
+window.addEventListener("popstate", applyHash);
 
 // ─── Search ───
 
@@ -131,6 +163,8 @@ async function doSearch() {
     if (!document.getElementById("page-search").classList.contains("active")) {
         document.querySelector('[data-page="search"]').click();
     }
+    const hash = hashFor("search", query);
+    if (location.hash !== hash) history.replaceState(null, "", hash);
 
     if (!query) {
         loadDiscovery();
@@ -1061,5 +1095,5 @@ window.saveSearchSettings = async function () {
 // Load current user first, then the rest
 loadCurrentUser().then(() => {
     loadConfig();
-    loadDiscovery();
+    applyHash();
 });
