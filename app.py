@@ -317,8 +317,13 @@ def service_worker():
 
 
 @app.route("/")
+@app.route("/search")
+@app.route("/requests")
+@app.route("/settings")
+@app.route("/users")
 @login_required
 def index():
+    # One page app: every page path serves the same document, the script shows the right page
     return render_template("index.html")
 
 
