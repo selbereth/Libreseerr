@@ -628,7 +628,14 @@ window.saveConfig = async function (type) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ server_type: type, url, api_key, server_software, web_url }),
         });
-        const data = await resp.json();
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.error) throw new Error(data.error || `server answered ${resp.status}`);
+        // Read it back so "saved" means the server really holds these values
+        const back = await (await fetch("/api/config")).json();
+        const saved = back[type] || {};
+        if (saved.url !== url.trim() || saved.web_url !== web_url.trim() || saved.server_software !== server_software) {
+            throw new Error("the server did not keep the new values");
+        }
         statusEl.className = "status-msg success";
         statusEl.textContent = "Configuration saved!";
     } catch (err) {
