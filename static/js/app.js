@@ -95,18 +95,20 @@ function closeSidebar() {
 
 // ─── Navigation ───
 
-// The current page lives in the URL hash (#search, #search?q=dune, #requests,
-// #settings, #users), so a refresh or a shared link opens the same page.
+// The current page lives in the URL path (/search, /search?q=dune, /requests,
+// /settings, /users), so a refresh or a shared link opens the same page.
 const PAGES = ["search", "requests", "settings", "users"];
 
-function parseHash() {
-    const raw = location.hash.replace(/^#\/?/, "");
-    const [page, query = ""] = raw.split("?");
-    return { page: PAGES.includes(page) ? page : "search", q: new URLSearchParams(query).get("q") || "" };
+function parseLocation() {
+    const page = location.pathname.replace(/^\/+|\/+$/g, "");
+    return {
+        page: PAGES.includes(page) ? page : "search",
+        q: new URLSearchParams(location.search).get("q") || "",
+    };
 }
 
-function hashFor(page, q) {
-    return "#" + page + (page === "search" && q ? "?q=" + encodeURIComponent(q) : "");
+function urlFor(page, q) {
+    return "/" + page + (page === "search" && q ? "?q=" + encodeURIComponent(q) : "");
 }
 
 function showPage(page) {
@@ -119,13 +121,14 @@ function showPage(page) {
     if (page === "settings") loadConfig();
     if (page === "users") { loadUsers(); loadLDAP(); loadOIDC(); loadSearchSettings(); }
     closeSidebar();
+    return page;
 }
 
-// Apply whatever the URL says (page load, back/forward, edited hash)
-function applyHash() {
-    const { page, q } = parseHash();
-    showPage(page);
-    if (page === "search") {
+// Show whatever the URL says (page load, back/forward)
+function applyLocation() {
+    const { page, q } = parseLocation();
+    const shown = showPage(page);
+    if (shown === "search") {
         document.getElementById("search-input").value = q;
         if (q) doSearch(); else loadDiscovery();
     }
@@ -134,13 +137,13 @@ function applyHash() {
 document.querySelectorAll(".sidebar-link").forEach((link) => {
     link.addEventListener("click", (e) => {
         e.preventDefault();
-        const hash = hashFor(link.dataset.page, "");
-        if (location.hash !== hash) history.pushState(null, "", hash);
-        showPage(link.dataset.page);
+        const page = showPage(link.dataset.page);
+        const url = urlFor(page, "");
+        if (location.pathname + location.search !== url) history.pushState(null, "", url);
     });
 });
 
-window.addEventListener("popstate", applyHash);
+window.addEventListener("popstate", applyLocation);
 
 // ─── Search ───
 
@@ -163,8 +166,8 @@ async function doSearch() {
     if (!document.getElementById("page-search").classList.contains("active")) {
         document.querySelector('[data-page="search"]').click();
     }
-    const hash = hashFor("search", query);
-    if (location.hash !== hash) history.replaceState(null, "", hash);
+    const url = urlFor("search", query);
+    if (location.pathname + location.search !== url) history.replaceState(null, "", url);
 
     if (!query) {
         loadDiscovery();
@@ -1095,5 +1098,5 @@ window.saveSearchSettings = async function () {
 // Load current user first, then the rest
 loadCurrentUser().then(() => {
     loadConfig();
-    applyHash();
+    applyLocation();
 });
